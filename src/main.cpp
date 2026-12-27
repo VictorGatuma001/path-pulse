@@ -12,7 +12,31 @@
 #include <thread>
 #include <vector>
 
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#ifndef ENABLE_VIRTUAL_TERMINAL_PROCESSING
+#define ENABLE_VIRTUAL_TERMINAL_PROCESSING 0x0004
+#endif
+#endif
+
 namespace {
+
+// On Windows, switch the console to UTF-8 and turn on ANSI colour support so the maze
+// draws correctly. Returns false if colours can't be used (old console, or output is
+// redirected to a file), in which case the caller falls back to plain ASCII.
+bool prepareConsole() {
+#ifdef _WIN32
+    SetConsoleOutputCP(CP_UTF8);
+    HANDLE out = GetStdHandle(STD_OUTPUT_HANDLE);
+    DWORD mode = 0;
+    if (out == INVALID_HANDLE_VALUE || !GetConsoleMode(out, &mode)) return false;
+    return SetConsoleMode(out, mode | ENABLE_VIRTUAL_TERMINAL_PROCESSING) != 0;
+#else
+    return true;
+#endif
+}
+
 struct Options {
     int rows = 12;
     int cols = 25;
@@ -117,6 +141,8 @@ int main(int argc, char** argv) {
         printUsage();
         return 1;
     }
+
+    if (!prepareConsole()) opt.color = false;
 
     std::mt19937 rng(opt.seed);
     Maze maze(opt.rows, opt.cols);
